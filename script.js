@@ -7,20 +7,19 @@ let profile={name:'Jane Doe'};
 try{const p=localStorage.getItem('todo-profile');if(p)profile=JSON.parse(p)}catch(e){}
 function applyProfile(){$('pname').textContent=profile.name||'Your name';try{localStorage.setItem('todo-profile',JSON.stringify(profile))}catch(e){}}
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let aiFn=null;
-function setupAi(){
-  const b=$('ai');if(!b||!aiFn)return;b.hidden=false;
-  b.onclick=async()=>{
-    const x=$('in').value.trim();if(!x){$('in').focus();return}
-    b.disabled=true;b.textContent='…';
-    try{
-      const r=await aiFn.json('Break this task into 3 to 5 short, concrete subtasks (max 6 words each). Task: '+JSON.stringify(x)+'. Reply only with a JSON array of strings, in the same language as the task.');
-      (Array.isArray(r)?r:[]).slice(0,6).forEach(s=>{if(typeof s==='string'&&s.trim())tasks.push({id:nid++,text:s.trim().slice(0,80),done:false})});
-      save();
-    }catch(e){}
-    render();
-  };
+// Публичный API (без ключа): случайная задача с dummyjson.com
+async function suggestTask(btn){
+  btn.disabled=true;btn.textContent='…';
+  try{
+    const res=await fetch('https://dummyjson.com/todos/random');
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    const d=await res.json();
+    tasks.push({id:nid++,text:String(d.todo).slice(0,80),done:false});
+    save();
+  }catch(e){alert('Не удалось получить задачу из API. Проверьте интернет.')}
+  render();
 }
+function setupAi(){const b=$('ai');if(!b)return;b.hidden=false;b.onclick=()=>suggestTask(b)}
 function save(){try{localStorage.setItem('todo-tasks',JSON.stringify(tasks))}catch(e){}}
 function applyTheme(){document.documentElement.setAttribute('data-theme',dark?'dark':'light');$('theme').innerHTML=dark?I.sun:I.moon;try{localStorage.setItem('todo-theme',dark?'dark':'light')}catch(e){}}
 function render(){
@@ -40,7 +39,7 @@ function render(){
     <span class="act"><button data-a="ed" aria-label="Edit">${editing===t.id?I.ok:I.pen}</button><button data-a="rm" aria-label="Delete">${I.del}</button></span></div>`).join('');
   const empty=`<div class="empty"><svg viewBox="0 0 120 100"><circle cx="60" cy="22" r="9"/><path d="M60 31v28M60 40l-18 10M60 40l20-8M60 59l-12 26M60 59l14 26"/><path d="M28 90h64" stroke-dasharray="3 4"/></svg><div>No tasks here yet.<br>Add one above to get started.</div></div>`;
   v.innerHTML=`<h1>My Tasks</h1>
-  <div class="add"><input id="in" placeholder="Type your task here.." maxlength="80"><button class="btn" id="add">${I.plus}Add</button><button class="btn ai" id="ai" hidden title="Split this task into subtasks with Claude">✨</button></div>
+  <div class="add"><input id="in" placeholder="Type your task here.." maxlength="80"><button class="btn" id="add">${I.plus}Add</button><button class="btn ai" id="ai" hidden title="Suggest a random task (API)">✨</button></div>
   <div class="bar"><span>${['all','active','completed'].map(f=>`<button data-f="${f}" class="${filter===f?'on':''}">${f[0].toUpperCase()+f.slice(1)}</button>`).join(' | ')}</span><span>${left} task${left===1?'':'s'} left</span></div>
   ${items||empty}`;
   const add=()=>{const i=$('in'),x=i.value.trim();if(!x)return;tasks.push({id:nid++,text:x,done:false});save();render();$('in').focus()};
@@ -60,4 +59,3 @@ $('burger').onclick=()=>$('app').classList.toggle('min');
 $('theme').onclick=()=>{dark=!dark;applyTheme();if(viewName==='settings')render()};
 if(innerWidth<600)$('app').classList.add('min');
 applyTheme();applyProfile();render();
-try{if(window.claude&&claude.use)claude.use('sample').then(s=>{if(s){aiFn=s;setupAi()}}).catch(()=>{})}catch(e){}
